@@ -45,11 +45,17 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 ru.WelcomeLabel1=Установка {#AppName}
-ru.WelcomeLabel2=Версия {#AppVersion} для Windows x64%n%nМастер установит Sayori для текущего пользователя. Если на компьютере нет Microsoft Edge WebView2, он будет загружен с сайта Microsoft.%n%nВаши сборки, миры и настройки сохранятся при обновлении.
+ru.WelcomeLabel2=Версия {#AppVersion} для Windows x64%n%nМастер установит Sayori и при необходимости загрузит WebView2 и Java 21 через интернет.%n%nВаши сборки, миры и настройки сохранятся при обновлении.
 en.WelcomeLabel1=Install {#AppName}
-en.WelcomeLabel2=Version {#AppVersion} for Windows x64%n%nSetup will install Sayori for the current user. If Microsoft Edge WebView2 is missing, Setup will download it from Microsoft.%n%nUpdating Sayori keeps your instances, worlds and preferences.
+en.WelcomeLabel2=Version {#AppVersion} for Windows x64%n%nSetup will install Sayori and download WebView2 and Java 21 if needed. An internet connection may be required.%n%nUpdating Sayori keeps your instances, worlds and preferences.
 
 [CustomMessages]
+ru.JavaTitle=Подготовка Java 21
+ru.JavaText=Проверка и загрузка Java для Minecraft 1.21.4. Это может занять несколько минут.
+ru.JavaError=Не удалось подготовить Java 21. Проверьте подключение к интернету и свободное место на диске, затем повторите установку.
+en.JavaTitle=Preparing Java 21
+en.JavaText=Checking and downloading Java for Minecraft 1.21.4. This may take a few minutes.
+en.JavaError=Could not prepare Java 21. Check your internet connection and free disk space, then retry setup.
 ru.WebViewTitle=Подготовка Microsoft Edge WebView2
 ru.WebViewDownload=Загрузка установщика с сайта Microsoft…
 ru.WebViewInstall=Установка среды выполнения…
@@ -89,7 +95,7 @@ begin
     (Version <> '') and (Version <> '0.0.0.0');
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function PrepareWebView(): String;
 var
   Progress: TOutputProgressWizardPage;
   ExitCode: Integer;
@@ -114,6 +120,35 @@ begin
       Log(GetExceptionMessage);
     end;
     Result := CustomMessage('WebViewError') + #13#10 + 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
+  finally
+    Progress.Hide;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Progress: TOutputProgressWizardPage;
+  ExitCode: Integer;
+begin
+  Result := PrepareWebView();
+  if Result <> '' then Exit;
+  Progress := CreateOutputProgressPage(CustomMessage('JavaTitle'), '');
+  Progress.SetText(CustomMessage('JavaText'), '');
+  Progress.Show;
+  try
+    try
+      ExtractTemporaryFile('Sayori.exe');
+      if Exec(ExpandConstant('{tmp}\Sayori.exe'), '--prepare-java', ExpandConstant('{tmp}'),
+              SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0) then
+      begin
+        Log('Java 21 ready');
+        Exit;
+      end;
+      Log(Format('Java preparation returned %d', [ExitCode]));
+    except
+      Log(GetExceptionMessage);
+    end;
+    Result := CustomMessage('JavaError');
   finally
     Progress.Hide;
   end;

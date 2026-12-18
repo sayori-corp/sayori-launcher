@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -429,7 +430,19 @@ def main():
     kernel.CloseHandle(ctypes.c_void_p(mutex))
 
 
+def prepare_java():
+    """Installer prerequisite for the bundled Vanilla 1.21.4 profile."""
+    runtime = {'majorVersion': 21, 'component': 'java-runtime-delta'}
+    try:
+        java = game.ensure_java(DATA / 'minecraft', runtime, threading.Event(), lambda done, total: None)
+        return 0 if java.is_file() else 1
+    except (OSError, ValueError, KeyError, TypeError):
+        return 1
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--prepare-java']:
+        sys.exit(prepare_java())
     try:
         main()
     except Exception as exc:

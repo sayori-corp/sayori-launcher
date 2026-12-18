@@ -2,17 +2,17 @@
 
 Лаунчер Minecraft: Java Edition с открытым исходным кодом для **Windows 10 и 11 x64**. Собирайте отдельные профили Vanilla, Fabric, Quilt и OptiFine, устанавливайте моды с Modrinth и настраивайте игру для каждой сборки.
 
-**[Скачать установщик](https://github.com/sayori-corp/sayori-launcher/releases/latest/download/Sayori-Setup.exe)** · [Портативная версия](https://github.com/sayori-corp/sayori-launcher/releases/latest/download/Sayori.exe) · [Все выпуски и SHA-256](https://github.com/sayori-corp/sayori-launcher/releases)
+**[Скачать Sayori-Setup.exe](https://github.com/sayori-corp/sayori-launcher/releases/latest/download/Sayori-Setup.exe)** · [Все выпуски и SHA-256](https://github.com/sayori-corp/sayori-launcher/releases)
 
 ![Главная Sayori](preview.png)
 
 ## Установка
 
 1. Скачайте `Sayori-Setup.exe` из [Releases](https://github.com/sayori-corp/sayori-launcher/releases/latest) и запустите его. Права администратора не нужны.
-2. Выберите папку и при желании создайте ярлык на рабочем столе. Откройте **Sayori Launcher** через меню «Пуск». Если [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) отсутствует, установщик загрузит его с сайта Microsoft.
+2. Выберите папку и при желании создайте ярлык на рабочем столе. Установщик проверит [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) и Java 21 для стартовой сборки Minecraft 1.21.4. Недостающие компоненты он скачает автоматически через интернет. Затем откройте **Sayori Launcher** через меню «Пуск».
 3. Для обновления закройте Sayori и запустите новый установщик. Удалить программу можно через «Параметры → Приложения». Ваши миры, профили и настройки в `%APPDATA%\Sayori` сохранятся.
 
-Если предпочитаете запуск без установки, скачайте `Sayori.exe`. Обе версии используют один каталог данных. Для запуска готового приложения Python и Node.js не требуются, Java подбирается автоматически.
+Вручную достаточно скачать только `Sayori-Setup.exe`. Python и Node.js пользователям не нужны. Если подходящей Java 21 нет в системе, Sayori установит её для текущего пользователя в `%APPDATA%\Sayori\minecraft\runtime`. Игровые файлы и другие версии Java лаунчер загрузит при первом запуске выбранной сборки.
 
 ## Первая игра
 
@@ -74,13 +74,13 @@ npm.cmd run build
 .\.venv\Scripts\python.exe package.py
 ```
 
-Последняя команда создаёт `Sayori.exe`. Для сборки обоих вариантов установите [Inno Setup 6.7.3](https://jrsoftware.org/isdl.php) или новее с русским языковым файлом и замените последнюю команду на:
+Последняя команда создаёт `Sayori.exe` для локального тестирования. Для сборки установщика установите [Inno Setup 6.7.3](https://jrsoftware.org/isdl.php) или новее с русским языковым файлом и замените последнюю команду на:
 
 ```powershell
 .\.venv\Scripts\python.exe package.py --installer
 ```
 
-Файлы `Sayori.exe` и `Sayori-Setup.exe` появятся в корне проекта, их контрольные суммы — в `build/SHA256SUMS.txt`. Если Inno Setup установлен в нестандартный каталог, добавьте папку с `ISCC.exe` в `PATH`.
+В релиз загружаются `Sayori-Setup.exe` и `build/SHA256SUMS.txt` с контрольной суммой установщика. Сам `Sayori.exe` входит в установщик. Если Inno Setup установлен в нестандартный каталог, добавьте папку с `ISCC.exe` в `PATH`.
 
 Для разработки вместо упаковки выполните `.\.venv\Scripts\python.exe app.py`.
 После изменений React-интерфейса повторите `npm.cmd run build`. `dist/index.html` — только интерфейс, для работы с файлами и запуска игры нужен `app.py` или `Sayori.exe`.

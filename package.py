@@ -1,4 +1,4 @@
-"""Build the portable launcher and, with --installer, its per-user Windows setup."""
+"""Build the launcher and, with --installer, its per-user Windows setup."""
 import argparse
 import hashlib
 from importlib.metadata import distribution
@@ -74,10 +74,10 @@ def installer():
         panel = ImageOps.fit(art, (492, 942), method=Image.Resampling.NEAREST, centering=(.91, .5))
         panel.save(BUILD / 'wizard.png')
     subprocess.run([compiler, '/Q', f'/DAppVersion={VERSION}', str(ROOT / 'installer' / 'Sayori.iss')], check=True)
-    with (BUILD / 'SHA256SUMS.txt').open('w', encoding='ascii', newline='\n') as checksums:
-        for name in ('Sayori-Setup.exe', 'Sayori.exe'):
-            with (ROOT / name).open('rb') as binary:
-                print(hashlib.file_digest(binary, 'sha256').hexdigest(), name, sep='  ', file=checksums)
+    setup = ROOT / 'Sayori-Setup.exe'
+    with setup.open('rb') as binary:
+        digest = hashlib.file_digest(binary, 'sha256').hexdigest()
+    (BUILD / 'SHA256SUMS.txt').write_text(f'{digest}  {setup.name}\n', encoding='ascii', newline='\n')
 
 
 if __name__ == '__main__':
