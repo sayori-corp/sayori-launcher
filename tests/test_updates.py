@@ -31,6 +31,48 @@ class UpdateTests(unittest.TestCase):
                 updates.parse_release(self.data | dict(assets=[self.asset | changes]))
 
     @patch.object(updates.requests, 'get')
+    def test_api_unavailable_uses_official_release(self, get):
+        release = MagicMock(status_code=302, headers={'Location': updates.RELEASES + '/tag/v0.10.0'})
+        redirect = MagicMock(status_code=302, headers={'Location': 'https://release-assets.githubusercontent.com/checksums'})
+        sums = MagicMock(status_code=200)
+        sums.iter_content.return_value = [f'{self.release.digest}  Sayori-Setup.exe\r\n'.encode()]
+        for obj in (release, redirect, sums):
+            obj.__enter__.return_value = obj
+        get.side_effect = [updates.requests.Timeout(), release, redirect, sums]
+        with patch.object(updates, 'APP_VERSION', '0.9.9'):
+            found = updates.latest()
+        self.assertEqual(found.digest, self.release.digest)
+        self.assertEqual(found.url, self.release.url)
+        self.assertIsNone(found.size)
+        self.assertEqual(get.call_args_list[1].args[0], updates.RELEASES + '/latest')
+
+    @patch.object(updates.requests, 'get')
+    def test_fallback_rejects_wrong_repository(self, get):
+        redirect = MagicMock(status_code=302, headers={'Location': 'https://github.com/other/app/releases/tag/v0.10.0'})
+        redirect.__enter__.return_value = redirect
+        get.side_effect = [updates.requests.ConnectionError(), redirect]
+        with self.assertRaisesRegex(ValueError, 'адрес релиза'):
+            updates.latest()
+
+    @patch.object(updates.requests, 'get')
+    def test_no_fallback_for_bad_digest(self, get):
+        response = get.return_value.__enter__.return_value
+        response.status_code = 200
+        response.json.return_value = self.data
+        self.asset['digest'] = None
+        with patch.object(updates, 'APP_VERSION', '0.9.9'), self.assertRaises(ValueError):
+            updates.latest()
+        get.assert_called_once()
+
+    @patch.object(updates.requests, 'get')
+    def test_report_timeout_and_tls_distinctly(self, get):
+        for error, message in [(updates.requests.Timeout(), 'вовремя'),
+                               (updates.requests.exceptions.SSLError(), 'сертификат')]:
+            get.side_effect = error
+            with self.assertRaisesRegex(ValueError, message):
+                updates.latest()
+
+    @patch.object(updates.requests, 'get')
     def test_verify_before_saving_installer(self, get):
         redirect = MagicMock(status_code=302, headers={'Location': 'https://release-assets.githubusercontent.com/file'})
         response = MagicMock(status_code=200)

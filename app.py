@@ -474,6 +474,12 @@ def prepare_java():
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--check-update']:
+        # Exercise the packaged HTTPS client without opening a window or installing anything.
+        try:
+            sys.exit(2 if updates.latest() else 0)
+        except ValueError:
+            sys.exit(1)
     if sys.argv[1:] == ['--prepare-java']:
         sys.exit(prepare_java())
     try:
