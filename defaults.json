@@ -1,0 +1,25 @@
+{
+  "selected": "sakura",
+  "settings": {
+    "nick": "Player",
+    "minimize": false,
+    "openLog": false,
+    "reduceMotion": false,
+    "startPage": "Главная",
+    "downloads": 10,
+    "mode": "auto",
+    "resolution": "auto",
+    "maxFps": 0,
+    "renderDistance": 0,
+    "vsync": "auto",
+    "defaultRam": 4,
+    "defaultTheme": "sakura",
+    "defaultVersion": "1.21.4",
+    "defaultLoader": "vanilla"
+  },
+  "profiles": [
+    { "id": "sakura", "name": "Сакура", "version": "1.21.4", "loader": "vanilla", "ram": 4, "theme": "sakura" },
+    { "id": "taiga", "name": "Тайга", "version": "1.21.1", "loader": "fabric", "ram": 4, "theme": "taiga" },
+    { "id": "dusk", "name": "Сумерки", "version": "1.20.1", "loader": "vanilla", "ram": 4, "theme": "dusk" }
+  ]
+}

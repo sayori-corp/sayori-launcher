@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+node_modules/
+build/
+dist/
+*.exe
+*.spec
+*.log
+.env
+.env.*
+accounts.json
+profiles.json
+minecraft/
