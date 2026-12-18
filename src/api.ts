@@ -65,6 +65,8 @@ type Folder = 'root' | 'profile' | 'logs' | 'screenshots' | 'mods' | 'shaderpack
 
 export interface Api {
   state(): Promise<State>
+  check_update(): Promise<string | null>
+  install_update(version: string): Promise<void>
   login_microsoft(client: string): Promise<State>
   login_ely(client: string): Promise<State>
   cancel_login(): Promise<void>

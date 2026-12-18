@@ -80,12 +80,18 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Sayori.exe"; WorkingDir: "{ap
 
 [Run]
 Filename: "{app}\Sayori.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Sayori.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: RestartAfterUpdate
 
 [Code]
 const
   WebViewKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   WebViewURL = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/6bc1cc9e-830a-4e02-b84e-12837808139d/MicrosoftEdgeWebview2Setup.exe';
   WebViewSHA256 = 'aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577';
+
+function RestartAfterUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:SAYORIUPDATE|0}') = '1';
+end;
 
 function HasWebView(Root: Integer): Boolean;
 var

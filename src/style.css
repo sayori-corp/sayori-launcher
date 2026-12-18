@@ -106,6 +106,10 @@ main { background: radial-gradient(75% 65% at 68% 28%, #251d2c66, transparent) }
 .titlebar button:hover { color: white; background: #ffffff10 }
 .titlebar button:last-child:hover { background: #d84e61 }
 header { padding: 8px var(--gutter) 26px; flex-shrink: 0 }
+.update-button { color: var(--accent); background: #ff94b516; border-color: #ff94b534; flex-shrink: 0 }
+.update-button:hover:enabled { color: var(--accent); background: #ff94b529 }
+.update-check .link { height: 32px }
+.update-check small { line-height: 1.6 }
 .profile { padding: 4px 8px; margin-right: -6px; gap: 11px; text-align: left }
 .account-icon { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center }
 .account-icon.microsoft { background: #d3ffe512 }

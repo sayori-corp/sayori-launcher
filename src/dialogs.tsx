@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Box, FolderOpen, Layers3, Monitor, Settings2, Trash2, X } from 'lucide-react'
 import { desktop, errorText, pageNames, type Page, type Profile, type State, type VideoSettings } from './api'
 import { BuildFields, Choice, defaultBuild, Hint, Sections, Toggle, useCatalog, VideoFields } from './options'
-import { version } from '../package.json'
 
 export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -90,7 +89,7 @@ export function BuildEditor({ state, profile, forMods, close, saved }: EditorPro
   </Modal>
 }
 
-export function Preferences({ state, close, saved }: EditorProps) {
+export function Preferences({ state, close, saved, updates }: EditorProps & { updates: ReactNode }) {
   const [section, setSection] = useState(0)
   const [draft, setDraft] = useState(state.settings)
   const [build, setBuild] = useState(() => defaultBuild(state))
@@ -133,7 +132,8 @@ export function Preferences({ state, close, saved }: EditorProps) {
             <div><h3>Папка игры</h3><button type="button" className="path" onClick={async () => {
               try { await desktop().open_folder('root', state.selected) } catch (e) { setError(errorText(e)) }
             }}><FolderOpen size={18} />{state.path}</button></div>
-            <p className="about">Sayori {version} · На основе Millida Launcher 2.22.0 · GPL-3.0-only</p>
+            {updates}
+            <p className="about">На основе Millida Launcher 2.22.0 · GPL-3.0-only</p>
           </> : <>
             <BuildFields build={build} catalog={catalog} change={changes => setBuild({ ...build, ...changes })} />
             <Hint>Эти значения будут подставляться при создании сборки. Их можно изменить в любой момент до сохранения.</Hint>

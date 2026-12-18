@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowRight, Box, Check, ChevronDown, ChevronRight, FolderOpen, House, Images, Layers3,
+  ArrowRight, Box, Check, ChevronDown, ChevronRight, Download, FolderOpen, House, Images, Layers3, LoaderCircle,
   MemoryStick, Minus, Play, Plus, Puzzle, Settings2, Settings, Square, SquareTerminal, X,
 } from 'lucide-react'
 import { buildsShelf } from './lib/buildsShelf'
@@ -18,7 +18,7 @@ import './style.css'
 
 const pageIcons = { Главная: House, Сборки: Layers3, Моды: Puzzle, Галерея: Images, Журнал: SquareTerminal }
 const pages = pageNames.map(title => ({ title, icon: pageIcons[title] }))
-type Popup = 'account' | 'preferences' | 'stop' | 'new' | Profile
+type Popup = 'account' | 'preferences' | 'stop' | 'new' | 'update' | Profile
 
 function App() {
   const [state, setState] = useState<State>(preview)
@@ -29,6 +29,12 @@ function App() {
   const [installing, setInstalling] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [ready, setReady] = useState(false)
+  const [available, setAvailable] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checkMessage, setCheckMessage] = useState('')
+  const [updateError, setUpdateError] = useState('')
+  const checkingNow = useRef(false)
+  const announced = useRef('')
   const timer = useRef<number | undefined>(undefined)
   const current = state.profiles.find(p => p.id === state.selected)!
   const account = state.accounts.find(a => a.id === state.activeAccount)
@@ -51,6 +57,44 @@ function App() {
   }
   async function action(run: () => Promise<unknown>) {
     try { await run() } catch (e) { notify(errorText(e)) }
+  }
+  async function checkUpdates(manual = false) {
+    if (checkingNow.current) return
+    checkingNow.current = true
+    setChecking(true)
+    setCheckMessage('')
+    try {
+      const next = await desktop().check_update()
+      setAvailable(next)
+      if (next && next !== announced.current) {
+        announced.current = next
+        if (!manual) notify(`Вышла новая версия Sayori ${next}`)
+      }
+      if (!next) setCheckMessage('Установлена последняя версия.')
+    } catch (error) {
+      if (manual) setCheckMessage(errorText(error))
+    } finally {
+      checkingNow.current = false
+      setChecking(false)
+    }
+  }
+  useEffect(() => {
+    if (!ready || !window.pywebview) return
+    void checkUpdates()
+    const interval = window.setInterval(() => {
+      if (!document.hidden && !document.querySelector('dialog[open]')) void checkUpdates()
+    }, 4 * 60 * 60 * 1000)
+    return () => clearInterval(interval)
+  }, [ready])
+  async function installUpdate() {
+    if (locked || !available) return
+    setWaiting(true)
+    setUpdateError('')
+    try { await desktop().install_update(available) }
+    catch (error) {
+      setUpdateError(errorText(error))
+      setWaiting(false)
+    }
   }
   useEffect(() => {
     const boot = () => action(async () => {
@@ -141,6 +185,11 @@ function App() {
       </div>
       <header className="row">
         <h1 className="pywebview-drag-region" onDoubleClick={control('maximize')}>{page}</h1>
+        {available && <button className="secondary update-button" disabled={locked}
+          title={locked ? 'Дождитесь завершения установки или закройте игру' : `Доступна версия ${available}`}
+          onClick={() => { setUpdateError(''); setPopup('update') }}>
+          <Download size={17} />Обновить до {available}
+        </button>}
         <button className="profile" disabled={locked} onClick={() => setPopup('account')} title="Игровые профили">
           <AccountIcon provider={account?.provider ?? 'local'} />
           <div><strong>{account?.name ?? state.settings.nick}</strong><small>{providers[account?.provider ?? 'local']}</small></div>
@@ -211,7 +260,26 @@ function App() {
         if (popup === 'new' && page !== 'Моды') setPage('Главная')
       }} />}
     {popup === 'account' && <AccountEditor state={state} close={close} saved={apply} />}
-    {popup === 'preferences' && <Preferences state={state} close={close} saved={apply} />}
+    {popup === 'preferences' && <Preferences state={state} close={close} saved={apply} updates={
+      <div className="update-check">
+        <div className="row"><h3>Sayori {version}</h3>
+          <button type="button" className="link" disabled={checking} onClick={() => void checkUpdates(true)}>
+            {checking ? 'Проверяем…' : 'Проверить обновления'}
+          </button>
+        </div>
+        <small aria-live="polite">{checkMessage || (available && `Доступна версия ${available}. Закройте настройки и нажмите «Обновить» вверху окна.`)}</small>
+      </div>
+    } />}
+    {popup === 'update' && <Modal title={`Обновление Sayori ${available}`} close={() => { if (!waiting) close() }}>
+      <p>Sayori скачает установщик с GitHub, проверит файл и перезапустится после установки. Ваши сборки и аккаунты сохранятся.</p>
+      {updateError && <p className="error" role="alert">{updateError}</p>}
+      <div className="actions">
+        {!waiting && <button className="secondary" onClick={close}>Позже</button>}
+        <button className="primary" disabled={locked} onClick={() => void installUpdate()}>
+          {waiting ? <><LoaderCircle className="spinner" size={17} />Загрузка и проверка…</> : 'Обновить'}
+        </button>
+      </div>
+    </Modal>}
     {popup === 'stop' && <Modal title="Остановить игру?" close={close}>
       <p>Принудительное закрытие может привести к потере несохранённого прогресса. Лучше выйти через меню игры.</p>
       <div className="actions"><button className="secondary" onClick={close}>Отмена</button>

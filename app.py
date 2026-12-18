@@ -24,6 +24,7 @@ import accounts
 import game
 import mods
 import optifine
+import updates
 
 
 RESOURCES = Path(__file__).resolve().parent
@@ -73,6 +74,7 @@ class Launcher:
         self._status = {'phase': 'idle'}
         self._process = None
         self._installing = False
+        self._update_setup = None
         self._loader_games = {}
         self._window = None
         self._maximized = False
@@ -399,6 +401,30 @@ class Launcher:
             if self._process and self._process.poll() is None:
                 self._process.terminate()
 
+    def check_update(self):
+        release = updates.latest()
+        return release.version if release else None
+
+    def install_update(self, version):
+        with self._lock:
+            self._require_idle()
+            self._installing = True
+        try:
+            release = updates.latest()
+            if not release or version != release.version:
+                raise ValueError('Релиз изменился. Проверьте обновления ещё раз.')
+            self._update_setup = updates.download(self._data / 'updates', release)
+            self._window.destroy()
+        except Exception as error:
+            with self._lock:
+                self._installing = False
+                self._update_setup = None
+            if isinstance(error, requests.RequestException):
+                raise ValueError('Не удалось скачать обновление. Проверьте подключение.') from None
+            if isinstance(error, OSError):
+                raise ValueError('Не удалось сохранить обновление. Проверьте место на диске.') from None
+            raise
+
     def window_action(self, action):
         if action == 'minimize':
             self._window.minimize()
@@ -419,6 +445,7 @@ def main():
     if kernel.GetLastError() == 183:
         ctypes.windll.user32.MessageBoxW(None, 'Sayori уже запущен.', 'Sayori', 64)
         return
+    updates.cleanup(DATA / 'updates')
     api = Launcher(DATA)
     html = (RESOURCES / 'dist' / 'index.html').read_text('utf-8')
     window = webview.create_window('Sayori Launcher', html=html, js_api=api,
@@ -428,6 +455,12 @@ def main():
     window.events.closing += api.cancel_login
     webview.start(gui='edgechromium', icon=str(RESOURCES / 'assets' / 'sayori.ico'))
     kernel.CloseHandle(ctypes.c_void_p(mutex))
+    if api._update_setup:
+        # Release the launcher mutex before Inno checks for running instances.
+        if getattr(sys, 'frozen', False):
+            kernel.SetDllDirectoryW(None)
+        subprocess.Popen([str(api._update_setup), '/SILENT', '/NORESTART', '/NOCLOSEAPPLICATIONS',
+                          '/SAYORIUPDATE=1'], cwd=api._update_setup.parent)
 
 
 def prepare_java():
