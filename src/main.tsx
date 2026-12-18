@@ -191,7 +191,7 @@ function App() {
           <Download size={17} />Обновить до {available}
         </button>}
         <button className="profile" disabled={locked} onClick={() => setPopup('account')} title="Игровые профили">
-          <AccountIcon provider={account?.provider ?? 'local'} />
+          <AccountIcon provider={account?.provider ?? 'local'} id={account?.id} />
           <div><strong>{account?.name ?? state.settings.nick}</strong><small>{providers[account?.provider ?? 'local']}</small></div>
           <ChevronDown size={17} />
         </button>

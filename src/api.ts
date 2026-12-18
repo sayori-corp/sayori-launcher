@@ -71,6 +71,7 @@ export interface Api {
   login_ely(client: string): Promise<State>
   cancel_login(): Promise<void>
   select_account(key: string, nick: string | null): Promise<State>
+  account_head(key: string): Promise<string | null>
   forget_account(key: string): Promise<State>
   account_link(page: 'register' | 'review' | 'ely'): Promise<void>
   settings(changes: Settings): Promise<State>

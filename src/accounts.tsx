@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowUpRight, Check, LoaderCircle, LogOut, Pencil } from 'lucide-react'
 import { desktop, errorText, type Api, type State } from './api'
 import { Modal, type EditorProps } from './dialogs'
@@ -9,7 +9,23 @@ export const providers = { local: 'Локальный профиль', microsoft
 type Provider = keyof typeof providers
 type Online = Exclude<Provider, 'local'>
 
-export function AccountIcon({ provider }: { provider: Provider }) {
+const heads = new Map<string, Promise<string | null>>()
+
+export function AccountIcon({ provider, id }: { provider: Provider; id?: string }) {
+  const [head, setHead] = useState<{ id: string; src: string }>()
+  useEffect(() => {
+    if (!id || provider !== 'ely' || !window.pywebview) return
+    let active = true
+    const request = heads.get(id) ?? desktop().account_head(id).catch(() => null)
+    heads.set(id, request)
+    void request.then(src => {
+      if (!src) heads.delete(id)
+      else if (active) setHead({ id, src })
+    })
+    return () => { active = false }
+  }, [provider, id])
+  if (head && head.id === id && provider === 'ely')
+    return <img className="account-icon pixel skin-head" src={head.src} alt="" />
   if (provider === 'local') return <img className="account-icon pixel" src={cat} alt="" />
   return <span className={`account-icon ${provider}`} aria-hidden="true">
     {provider === 'microsoft' ? <i /> : 'E'}
@@ -71,7 +87,7 @@ export function AccountEditor({ state, saved, close }: EditorProps) {
           return <div key={a.id} className={`account-row ${current ? 'active' : ''}`}>
             <button type="button" className="account-entry" disabled={busy} aria-pressed={current}
               onClick={() => choose(a.id)}>
-              <AccountIcon provider={a.provider} />
+              <AccountIcon provider={a.provider} id={a.id} />
               <span><strong>{a.name}</strong><small>{providers[a.provider]}</small></span>
               {current && <Check size={18} />}
             </button>

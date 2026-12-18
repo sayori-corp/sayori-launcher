@@ -112,6 +112,7 @@ header { padding: 8px var(--gutter) 26px; flex-shrink: 0 }
 .update-check small { line-height: 1.6 }
 .profile { padding: 4px 8px; margin-right: -6px; gap: 11px; text-align: left }
 .account-icon { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center }
+.account-icon.skin-head { border-radius: 6px }
 .account-icon.microsoft { background: #d3ffe512 }
 .account-icon.microsoft i {
   width: 21px;

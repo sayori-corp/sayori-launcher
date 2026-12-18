@@ -24,6 +24,7 @@ import accounts
 import game
 import mods
 import optifine
+import skins
 import updates
 
 
@@ -154,6 +155,11 @@ class Launcher:
         with self._lock:
             if self._login_cancel is not None:
                 self._login_cancel.set()
+
+    def account_head(self, key):
+        row = self._accounts.records.get(key)
+        if row and row['provider'] == 'ely':
+            return skins.ely_head(row['name'])
 
     def select_account(self, key, nick):
         with self._lock:
