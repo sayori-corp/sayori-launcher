@@ -88,6 +88,9 @@ const
   WebViewURL = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/6bc1cc9e-830a-4e02-b84e-12837808139d/MicrosoftEdgeWebview2Setup.exe';
   WebViewSHA256 = 'aa0d34bc63ae42c4f6164c2ee6ecfdf573004a2d073234ef23394a8d8ada2577';
 
+function SetProcessVariable(Name, Value: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
 function RestartAfterUpdate(): Boolean;
 begin
   Result := ExpandConstant('{param:SAYORIUPDATE|0}') = '1';
@@ -136,6 +139,13 @@ var
   Progress: TOutputProgressWizardPage;
   ExitCode: Integer;
 begin
+  { Older launchers pass their temporary PyInstaller directory to Setup.
+    Both the Java helper and the restarted launcher must unpack independently. }
+  if not SetProcessVariable('PYINSTALLER_RESET_ENVIRONMENT', '1') then
+  begin
+    Result := SysErrorMessage(DLLGetLastError);
+    Exit;
+  end;
   Result := PrepareWebView();
   if Result <> '' then Exit;
   Progress := CreateOutputProgressPage(CustomMessage('JavaTitle'), '');

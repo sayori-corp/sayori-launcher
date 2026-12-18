@@ -460,7 +460,8 @@ def main():
         if getattr(sys, 'frozen', False):
             kernel.SetDllDirectoryW(None)
         subprocess.Popen([str(api._update_setup), '/SILENT', '/NORESTART', '/NOCLOSEAPPLICATIONS',
-                          '/SAYORIUPDATE=1'], cwd=api._update_setup.parent)
+                          '/SAYORIUPDATE=1'], cwd=api._update_setup.parent,
+                         env={**os.environ, 'PYINSTALLER_RESET_ENVIRONMENT': '1'})
 
 
 def prepare_java():
