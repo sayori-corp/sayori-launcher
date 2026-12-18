@@ -49,6 +49,7 @@ export interface State {
   activeAccount: string
   accounts: Account[]
   microsoftClientId: string
+  elyClientId: string
 }
 export interface Status {
   phase: 'idle' | 'preparing' | 'running' | 'error'
@@ -58,13 +59,14 @@ export interface Status {
 }
 export interface Shot { name: string; pid: string; profile: string; time: number }
 export interface Mod { file: string; enabled: boolean; id: string; bytes: number }
-export interface Hit { id: string; name: string; author: string; icon: string; description: string }
+export interface Hit { id: string; name: string; author: string; icon: string; description: string; downloads: number }
+export interface ModPage { hits: Hit[]; total: number; next: number | null }
 type Folder = 'root' | 'profile' | 'logs' | 'screenshots' | 'mods' | 'shaderpacks'
 
 export interface Api {
   state(): Promise<State>
   login_microsoft(client: string): Promise<State>
-  login_ely(login: string, password: string, code: string): Promise<State>
+  login_ely(client: string): Promise<State>
   cancel_login(): Promise<void>
   select_account(key: string, nick: string | null): Promise<State>
   forget_account(key: string): Promise<State>
@@ -83,7 +85,8 @@ export interface Api {
   log(pid: string): Promise<string>
   mod_list(pid: string): Promise<Mod[]>
   mod_toggle(pid: string, file: string): Promise<Mod[]>
-  mod_search(pid: string, query: string): Promise<Hit[]>
+  mod_search(pid: string, query: string, category: string, sort: string, offset: number): Promise<ModPage>
+  mod_page(project: string): Promise<void>
   mod_install(pid: string, project: string): Promise<string[]>
   screenshots(): Promise<Shot[]>
   picture(pid: string, name: string, full: boolean): Promise<string>
@@ -99,7 +102,7 @@ export const errorText = (err: unknown) => err instanceof Error ? err.message : 
 // A browser can preview the layout. File operations and launching always require the desktop bridge.
 export const preview = {
   ...defaults, path: '%APPDATA%\\Sayori\\minecraft', totalRamMb: 8192,
-  activeAccount: 'local', accounts: [], microsoftClientId: '',
+  activeAccount: 'local', accounts: [], microsoftClientId: '', elyClientId: '',
 } as State
 export function desktop() {
   if (!window.pywebview?.api) throw new Error('Для этого откройте Sayori.exe.')

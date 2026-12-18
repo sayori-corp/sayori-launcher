@@ -22,6 +22,8 @@ MS = 'https://login.microsoftonline.com/consumers/oauth2/v2.0'
 SCOPE = 'XboxLive.signin offline_access'
 MC = 'https://api.minecraftservices.com'
 ELY = 'https://authserver.ely.by/auth'
+ELY_ACCOUNT = 'https://account.ely.by'
+ELY_SCOPE = 'account_info minecraft_server_session offline_access'
 
 
 class AuthError(ValueError):
@@ -70,23 +72,39 @@ def _player(profile):
     return {'uuid': player_id, 'name': name}
 
 
-def ely_login(login: str, password: str, code: str) -> dict:
-    if not login.strip() or not password:
-        raise AuthError('Введите логин и пароль Ely.by.')
-    if code and not re.fullmatch('[0-9]{6}', code):
-        raise AuthError('Код двухфакторной аутентификации состоит из шести цифр.')
-    client = uuid.uuid4().hex
-    status, data = _request(ELY + '/authenticate', json={
-        'username': login.strip(), 'password': f'{password}:{code}' if code else password, 'clientToken': client,
+def _ely_session(client: str, grant: dict, cancel: threading.Event) -> dict:
+    status, data = _request(ELY_ACCOUNT + '/api/oauth2/v1/token', cancel=cancel,
+                            data={'client_id': client, **grant})
+    if status != 200:
+        if data.get('error') == 'invalid_client':
+            raise AuthError('Проверьте Client ID настольного приложения Ely.by.')
+        raise AuthError('Сессия Ely.by истекла или вход не подтверждён. Войдите ещё раз.')
+    token = _field(data, 'access_token')
+    refresh = _field(data if 'refresh_token' in data else grant, 'refresh_token')
+    status, info = _request(ELY_ACCOUNT + '/api/account/v1/info', method='GET', cancel=cancel,
+                            headers={'Authorization': 'Bearer ' + token})
+    if status != 200:
+        raise AuthError('Не удалось получить игровой профиль Ely.by. Проверьте разрешения приложения.')
+    player = _player({'id': info.get('uuid'), 'name': info.get('username')})
+    return player | {'provider': 'ely', 'client': client, 'token': token, 'refresh': refresh,
+                     'expires': time.time() + int(data.get('expires_in', 0))}
+
+
+def ely_login(client: str, cancel: threading.Event) -> dict:
+    client = client.strip()
+    if not re.fullmatch(r'[A-Za-z0-9._~-]{1,128}', client):
+        raise AuthError('Введите Client ID настольного приложения Ely.by.')
+    return _ely_session(client, _browser_code('ely', client, cancel), cancel)
+
+
+def _legacy_ely_refresh(account: dict, cancel: threading.Event) -> dict:
+    # Keep profiles saved before OAuth support usable until their next sign-in.
+    client = account['client']
+    status, data = _request(ELY + '/refresh', cancel=cancel, json={
+        'accessToken': account['token'], 'clientToken': client,
     })
     if status != 200:
-        if 'two factor' in str(data.get('errorMessage')).lower():
-            raise AuthError('Ely.by требует код из приложения для двухфакторной аутентификации.')
-        raise AuthError('Не удалось войти в Ely.by. Проверьте логин, пароль и код 2FA.')
-    return _ely_account(data, client)
-
-
-def _ely_account(data: dict, client: str) -> dict:
+        raise AuthError('Сессия Ely.by истекла. Войдите в аккаунт ещё раз.')
     if _field(data, 'clientToken') != client:
         raise AuthError('Ely.by не подтвердил запрос этого лаунчера.')
     return _player(data.get('selectedProfile')) | {
@@ -94,8 +112,14 @@ def _ely_account(data: dict, client: str) -> dict:
     }
 
 
-def _ms_code(client: str, cancel: threading.Event) -> dict:
+def _browser_code(provider: str, client: str, cancel: threading.Event) -> dict:
     # Native OAuth with PKCE. Use a single ephemeral loopback port and never log callback URLs.
+    if provider == 'ely':
+        name, endpoint, scope = 'Ely.by', ELY_ACCOUNT + '/oauth2/v1', ELY_SCOPE
+        hostname, path = '127.0.0.1', '/callback'
+    else:
+        name, endpoint, scope = 'Microsoft', MS + '/authorize', SCOPE
+        hostname, path = 'localhost', '/'
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
@@ -110,26 +134,36 @@ def _ms_code(client: str, cancel: threading.Event) -> dict:
         def do_GET(self):
             url = urlsplit(self.path)
             query = parse_qs(url.query)
-            if (self.headers.get('Host') != host or url.path != '/' or query.get('state') != [state]
-                    or not (query.get('code') or query.get('error'))):
+            if (self.headers.get('Host') != host or url.path != path or query.get('state') != [state]
+                    or (provider == 'ely' and query.get('iss') != [ELY_ACCOUNT])
+                    or len(query.get('code', [])) + len(query.get('error', [])) != 1):
                 self.send_error(400)
                 return
             result.update(query)
+            message = 'Вход отменён' if 'error' in query else 'Ответ получен'
             self.send_response(200)
-            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
             self.end_headers()
-            self.wfile.write('Вернитесь в Sayori, чтобы увидеть результат входа. Эту вкладку можно закрыть.'.encode())
+            self.wfile.write(f"""<!doctype html><html lang="ru"><meta charset="utf-8"><title>Sayori Launcher</title>
+                <style>body{{background:#14131c;color:#eeeaf6;display:grid;place-items:center;min-height:90vh;
+                font:16px 'Segoe UI',sans-serif;text-align:center}}b{{color:#ff94b5}}p{{color:#c3bfd1}}</style>
+                <main><b>Sayori Launcher · {name}</b><h1>{message}</h1>
+                <p>Вернитесь в Sayori, чтобы увидеть результат входа.<br>Эту вкладку можно закрыть.</p></main></html>""".encode())
 
     check_cancelled(cancel)
     with HTTPServer(('127.0.0.1', 0), Callback) as server:
-        host = f'localhost:{server.server_port}'
-        redirect = f'http://{host}/'
-        params = {'client_id': client, 'redirect_uri': redirect, 'scope': SCOPE, 'response_type': 'code',
+        host = f'{hostname}:{server.server_port}'
+        redirect = f'http://{host}{path}'
+        params = {'client_id': client, 'redirect_uri': redirect, 'scope': scope, 'response_type': 'code',
                   'state': state, 'code_challenge': challenge, 'code_challenge_method': 'S256',
                   'prompt': 'select_account'}
-        os.startfile(MS + '/authorize?' + urlencode(params))
+        try:
+            os.startfile(endpoint + '?' + urlencode(params))
+        except OSError:
+            raise AuthError('Не удалось открыть браузер. Проверьте браузер по умолчанию в Windows.') from None
         server.timeout = .5
         deadline = time.monotonic() + 300
         while not result:
@@ -139,7 +173,7 @@ def _ms_code(client: str, cancel: threading.Event) -> dict:
             server.handle_request()
     check_cancelled(cancel)
     if 'error' in result:
-        raise AuthError('Microsoft не подтвердил вход. Проверьте разрешения приложения и повторите вход.')
+        raise AuthError(f'{name} не подтвердил вход. Проверьте разрешения приложения и повторите вход.')
     return {'grant_type': 'authorization_code', 'redirect_uri': redirect,
             'code_verifier': verifier, 'code': result['code'][0]}
 
@@ -205,7 +239,7 @@ def microsoft_login(client: str, cancel: threading.Event) -> dict:
         client = str(uuid.UUID(client.strip()))
     except ValueError:
         raise AuthError('Введите идентификатор приложения Microsoft (Client ID) в формате UUID.') from None
-    return _ms_session(client, _ms_code(client, cancel), cancel)
+    return _ms_session(client, _browser_code('microsoft', client, cancel), cancel)
 
 
 class _Blob(ctypes.Structure):
@@ -233,20 +267,24 @@ class Accounts:
         self.active = 'local'
         self.records = {}
         self.client = os.environ.get('SAYORI_MICROSOFT_CLIENT_ID', '').strip() or APP_INFO['microsoftClientId']
+        self.ely_client = os.environ.get('SAYORI_ELY_CLIENT_ID', '').strip() or APP_INFO['elyClientId']
         if path.exists():
             saved = json.loads(path.read_text('utf-8'))
             self.records = saved['records']
             self.active = saved['active']
             self.client = self.client or saved.get('client', '')
+            self.ely_client = self.ely_client or saved.get('elyClient', '')
 
     def public(self):
-        return {'activeAccount': self.active, 'microsoftClientId': self.client,
+        return {'activeAccount': self.active, 'microsoftClientId': self.client, 'elyClientId': self.ely_client,
                 'accounts': [{'id': key, 'name': row['name'], 'provider': row['provider']}
                              for key, row in self.records.items()]}
 
-    def _save(self, active, records, client):
-        write_json(self.path, {'active': active, 'records': records, 'client': client})
-        self.active, self.records, self.client = active, records, client
+    def _save(self, active, records, *, client=None, ely_client=None):
+        client = client or self.client
+        ely_client = ely_client or self.ely_client
+        write_json(self.path, {'active': active, 'records': records, 'client': client, 'elyClient': ely_client})
+        self.active, self.records, self.client, self.ely_client = active, records, client, ely_client
 
     def _decode(self, key: str) -> dict:
         row = self.records[key]
@@ -255,44 +293,43 @@ class Accounts:
             raise AuthError('Войдите в аккаунт заново.')
         return record
 
-    def add(self, account: dict):
+    def add(self, account: dict, *, renewed=False):
         key = f"{account['provider']}:{account['uuid']}"
-        client = account['client'] if account['provider'] == 'microsoft' else self.client
         protected = base64.b64encode(_dpapi(json.dumps(account).encode())).decode()
         row = {'name': account['name'], 'provider': account['provider'], 'protected': protected}
-        self._save(key, {**self.records, key: row}, client)
+        self._save(key, {**self.records, key: row},
+                   client=account['client'] if not renewed and account['provider'] == 'microsoft' else None,
+                   ely_client=account['client'] if not renewed and account['provider'] == 'ely' else None)
 
     def select(self, key: str):
         if key != 'local' and key not in self.records:
             raise AuthError('Профиль не найден.')
-        self._save(key, self.records, self.client)
+        self._save(key, self.records)
 
     def remove(self, key: str):
         if key not in self.records:
             raise AuthError('Профиль не найден.')
         records = self.records.copy()
         records.pop(key)
-        self._save('local' if key == self.active else self.active, records, self.client)
+        self._save('local' if key == self.active else self.active, records)
 
     def session(self, cancel: threading.Event) -> dict | None:
         if self.active == 'local':
             return None
         account = self._decode(self.active)
         updated = None
-        if account['provider'] == 'ely':
-            status, body = _request(ELY + '/refresh', cancel=cancel, json={
-                'accessToken': account['token'], 'clientToken': account['client'],
-            })
-            if status != 200:
-                raise AuthError('Сессия Ely.by истекла. Войдите в аккаунт ещё раз.')
-            updated = _ely_account(body, account['client'])
+        if account['provider'] == 'ely' and 'refresh' not in account:
+            updated = _legacy_ely_refresh(account, cancel)
         elif account['expires'] <= time.time() + 300:
             grant = {'grant_type': 'refresh_token', 'refresh_token': account['refresh']}
-            updated = _ms_session(account['client'], grant, cancel)
+            if account['provider'] == 'ely':
+                updated = _ely_session(account['client'], grant, cancel)
+            else:
+                updated = _ms_session(account['client'], grant, cancel)
         if updated:
             if updated['uuid'] != account['uuid']:
                 raise AuthError('Сервис вернул другой профиль. Войдите заново.')
-            self.add(updated)
+            self.add(updated, renewed=True)
             account = updated
         # The game only needs its own access token. Keep renewal credentials in the account store.
         session = {key: account[key] for key in ('name', 'uuid', 'provider', 'token')}

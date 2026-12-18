@@ -9,6 +9,7 @@ import { playButtonState } from './lib/launchView'
 import { desktop, errorText, loaderName, pageNames, preview, themes, type Page, type Profile, type State, type Status, type Api } from './api'
 import { BuildEditor, Modal, Preferences } from './dialogs'
 import { AccountEditor, AccountIcon, providers } from './accounts'
+import { Landscape } from './Landscape'
 import { BuildSelect, Gallery, Log, Mods } from './screens'
 import { version } from '../package.json'
 import flower from '../assets/flower.png'
@@ -149,7 +150,7 @@ function App() {
       <div className={`view ${home ? 'home' : ''}`} key={page}>
         {home && <>
           <section className="hero">
-            <img key={current.theme} className="landscape pixel" src={themes[current.theme].art} alt="" />
+            <Landscape key={current.theme} theme={current.theme} still={state.settings.reduceMotion || active} />
             <div className="hero-info">
               <div className="edition">Minecraft: Java Edition</div>
               <h2 title={current.name} className={current.name.length > 12 ? 'long-name' : ''}>{current.name}</h2>
@@ -197,16 +198,17 @@ function App() {
           </div>
         </>}
         {(page === 'Моды' || page === 'Журнал') && <BuildSelect profiles={state.profiles} current={current} select={select} locked={locked} />}
-        {page === 'Моды' && <Mods key={current.id} current={current} open={folder(current.loader === 'optifine' ? 'shaderpacks' : 'mods')} add={newBuild}
+        {page === 'Моды' && <Mods current={current} open={folder(current.loader === 'optifine' ? 'shaderpacks' : 'mods')} add={newBuild}
           notify={notify} locked={locked} setInstalling={setInstalling} />}
         {page === 'Журнал' && <Log key={current.id} current={current} open={folder('logs')} notify={notify} running={active} />}
         {page === 'Галерея' && <Gallery current={current} open={folder('screenshots')} notify={notify} />}
       </div>
     </main>
     {(popup === 'new' || typeof popup === 'object') &&
-      <BuildEditor state={state} profile={popup === 'new' ? undefined : popup} close={close} saved={next => {
+      <BuildEditor state={state} profile={popup === 'new' ? undefined : popup}
+        forMods={page === 'Моды' ? current.version : undefined} close={close} saved={next => {
         apply(next)
-        if (popup === 'new') setPage('Главная')
+        if (popup === 'new' && page !== 'Моды') setPage('Главная')
       }} />}
     {popup === 'account' && <AccountEditor state={state} close={close} saved={apply} />}
     {popup === 'preferences' && <Preferences state={state} close={close} saved={apply} />}

@@ -27,11 +27,12 @@ export interface EditorProps {
   saved: (next: State) => void
 }
 
-export function BuildEditor({ state, profile, close, saved }: EditorProps & { profile?: Profile }) {
+export function BuildEditor({ state, profile, forMods, close, saved }: EditorProps & { profile?: Profile; forMods?: string }) {
   const [section, setSection] = useState(0)
   const catalog = useCatalog(state, !profile)
   const [draft, setDraft] = useState<Profile>(profile ?? {
     id: '', name: '', ...defaultBuild(state),
+    ...(forMods && { version: forMods, loader: 'fabric' as const }),
   })
   const [custom, setCustom] = useState(!!profile?.game)
   const [video, setVideo] = useState<VideoSettings>(() => {

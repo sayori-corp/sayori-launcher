@@ -8,6 +8,10 @@ from downloads import get_json, inside, download, write_json
 
 
 API = 'https://api.modrinth.com/v2'
+PAGE_SIZE = 24
+SORTS = {'relevance', 'downloads', 'updated', 'newest'}
+CATEGORIES = {'optimization', 'utility', 'adventure', 'equipment', 'worldgen', 'decoration',
+              'magic', 'technology', 'mobs', 'library', 'food', 'storage', 'transportation'}
 
 
 def mod_id(value: str) -> str:
@@ -16,11 +20,22 @@ def mod_id(value: str) -> str:
     return value
 
 
-def search(version: str, query: str, loader: str) -> list:
+def search(version: str, query: str, loader: str, category='', sort='relevance', offset=0) -> dict:
+    if loader not in ('fabric', 'quilt') or sort not in SORTS or (category and category not in CATEGORIES):
+        raise ValueError('Проверьте фильтры Modrinth.')
+    if not isinstance(offset, int) or offset < 0:
+        raise ValueError('Неверная страница Modrinth.')
     facets = [['project_type:mod'], ['categories:' + loader], ['client_side!=unsupported'], ['versions:' + version]]
-    results = get_json(f'{API}/search', facets=json.dumps(facets), query=query[:100], limit=24)
-    return [{'id': m['project_id'], 'name': m['title'], 'author': m['author'],
-             'icon': m['icon_url'], 'description': m['description']} for m in results['hits']]
+    if category:
+        facets.append(['categories:' + category])
+    results = get_json(f'{API}/search', facets=json.dumps(facets), query=query.strip()[:100],
+                       index=sort, limit=PAGE_SIZE, offset=offset)
+    hits = [{'id': mod_id(m['project_id']), 'name': m['title'], 'author': m['author'],
+             'icon': m.get('icon_url') or '', 'description': m['description'],
+             'downloads': m['downloads']} for m in results['hits']]
+    end = offset + len(hits)
+    total = results['total_hits']
+    return {'hits': hits, 'total': total, 'next': end if hits and end < total else None}
 
 
 def records(folder: Path) -> dict:

@@ -1,7 +1,8 @@
 {
   "name": "sayori-launcher",
-  "version": "0.3.0",
-  "microsoftClientId": "",
+  "version": "0.3.4",
+  "microsoftClientId": "f2c00697-9787-4924-a1d9-7f8d27578dfc",
+  "elyClientId": "sayori-launcher",
   "private": true,
   "repository": "https://github.com/sayori-corp/sayori-launcher.git",
   "license": "GPL-3.0-only",

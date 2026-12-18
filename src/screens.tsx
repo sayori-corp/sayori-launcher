@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Check, ChevronDown, Download, FolderOpen, Image as ImageIcon, LoaderCircle, Puzzle,
+  ArrowUpRight, Check, ChevronDown, Download, FolderOpen, Image as ImageIcon, LoaderCircle, Puzzle,
   RefreshCw, Search, Terminal, type LucideIcon,
 } from 'lucide-react'
 import { consoleParts, logLevelClass } from './lib/ansi'
 import { filterShots } from './lib/shotFilter'
-import { desktop, errorText, loaderName, type Hit, type Mod, type Profile, type Shot } from './api'
+import { desktop, errorText, loaderName, type Hit, type Mod, type ModPage, type Profile, type Shot } from './api'
 import { Modal } from './dialogs'
 
 export function Empty({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
@@ -29,67 +29,73 @@ function SearchBox({ value, set, placeholder }: { value: string; set: (v: string
 
 type Panel = { current: Profile; open: () => void; notify: (message: string) => void }
 
+const categories = {
+  '': 'Все категории', optimization: 'Оптимизация', utility: 'Утилиты', adventure: 'Приключения',
+  equipment: 'Снаряжение', worldgen: 'Генерация мира', decoration: 'Декор', magic: 'Магия',
+  technology: 'Технологии', mobs: 'Мобы', library: 'Библиотеки', food: 'Еда', storage: 'Хранение', transportation: 'Транспорт',
+}
+const sorts = { relevance: 'По релевантности', downloads: 'По загрузкам', updated: 'По обновлению', newest: 'Сначала новые' }
+const downloads = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 })
+
+function ModFilter({ label, options, value, change }: {
+  label: string; options: Record<string, string>; value: string; change: (value: string) => void
+}) {
+  return <span className="select">
+    <select aria-label={label} value={value} onChange={e => change(e.target.value)}>
+      {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select><ChevronDown />
+  </span>
+}
+
+function ModIcon({ hit }: { hit: Hit }) {
+  const [failed, setFailed] = useState(false)
+  return !failed && hit.icon.startsWith('https://cdn.modrinth.com/') ?
+    <img src={hit.icon} alt="" loading="lazy" onError={() => setFailed(true)} /> : <Puzzle size={40} />
+}
+
 export function Mods({ current, open, notify, add, locked, setInstalling }: Panel & {
   add: () => void; locked: boolean; setInstalling: (v: boolean) => void
 }) {
-  const [files, setFiles] = useState<Mod[]>([])
+  const [local, setLocal] = useState<{ pid: string; files: Mod[] }>()
   const [query, setQuery] = useState('')
-  const [catalog, setCatalog] = useState(false)
-  const [list, setList] = useState<Hit[]>([])
-  const [loading, setLoading] = useState(false)
-  const [installing, setLocal] = useState('')
-  const [error, setError] = useState('')
+  const [category, setCategory] = useState('')
+  const [sort, setSort] = useState('relevance')
+  const [catalog, setCatalog] = useState(true)
+  const [installing, setProject] = useState('')
   const pid = current.id
-  const refresh = () => desktop().mod_list(pid).then(setFiles).catch(e => notify(errorText(e)))
+  const supported = current.loader === 'fabric' || current.loader === 'quilt'
+  const files = supported && local?.pid === pid ? local.files : []
+  const revision = useRef(0)
+  async function refresh() {
+    const request = ++revision.current
+    try {
+      const files = await desktop().mod_list(pid)
+      if (request === revision.current) setLocal({ pid, files })
+    } catch (e) { if (request === revision.current) notify(errorText(e)) }
+  }
   useEffect(() => {
-    if (window.pywebview && (current.loader === 'fabric' || current.loader === 'quilt')) void refresh()
-  }, [pid])
-  useEffect(() => {
-    if (!catalog) return
-    let active = true
-    setLoading(true)
-    setError('')
-    const timer = window.setTimeout(async () => {
-      try {
-        const hits = await desktop().mod_search(pid, query.trim())
-        if (active) setList(hits)
-      } catch (e) {
-        if (active) setError(errorText(e))
-      } finally {
-        if (active) setLoading(false)
-      }
-    }, 350)
-    return () => { active = false; clearTimeout(timer) }
-  }, [catalog, pid, query])
+    if (window.pywebview && supported) void refresh()
+    return () => { revision.current++ }
+  }, [pid, supported, locked])
+  useEffect(() => { setCatalog(true) }, [pid])
   async function install(hit: Hit) {
-    setLocal(hit.id)
+    setProject(hit.id)
     setInstalling(true)
     try {
       const jars = await desktop().mod_install(pid, hit.id)
       notify(`${hit.name} · установлено файлов: ${jars.length}`)
     } catch (e) { notify(errorText(e)) }
-    finally {
-      await refresh()
-      setInstalling(false)
-      setLocal('')
-    }
+    finally { setInstalling(false); setProject('') }
   }
-  if (current.loader === 'optifine') return <Empty icon={ImageIcon}><h2>Шейдеры OptiFine</h2>
-    <p>Положите ZIP-файл в папку шейдеров и выберите его в настройках графики Minecraft.<br />
-      Для модов с Modrinth выберите сборку Fabric или Quilt.</p>
-    <button className="secondary" onClick={open}><FolderOpen size={17} />Папка шейдеров</button>
-  </Empty>
-  if (current.loader === 'vanilla') return <Empty icon={Puzzle}><h2>В этой сборке нет загрузчика модов</h2>
-    <p>Выберите сборку Fabric или Quilt в списке выше или создайте новую.</p>
-    <button className="primary" disabled={locked} onClick={add}>Создать сборку</button>
-  </Empty>
   return <>
-    <div className="toolbar row">
+    <div className="toolbar row mod-toolbar">
       <div className="segmented">
-        <button aria-pressed={!catalog} onClick={() => setCatalog(false)}>Установлено · {files.length}</button>
-        <button aria-pressed={catalog} onClick={() => setCatalog(true)}>Modrinth</button>
+        <button aria-pressed={catalog} onClick={() => setCatalog(true)}><Puzzle size={16} />Modrinth</button>
+        {supported && <button aria-pressed={!catalog} onClick={() => setCatalog(false)}>Установлено · {files.length}</button>}
+        {current.loader === 'optifine' && <button onClick={open} title="Папка шейдеров OptiFine">
+          <FolderOpen size={16} />Шейдеры</button>}
       </div>
-      {catalog ? <SearchBox placeholder="Найти мод" value={query} set={setQuery} /> :
+      {catalog ? <SearchBox placeholder="Найти мод на Modrinth" value={query} set={v => setQuery(v.slice(0, 100))} /> :
         <div className="inline">
           <button className="icon" title="Обновить список" onClick={refresh}><RefreshCw /></button>
           <button className="secondary" onClick={open}><FolderOpen size={17} />Папка модов</button>
@@ -104,22 +110,92 @@ export function Mods({ current, open, notify, add, locked, setInstalling }: Pane
           <Puzzle /><div><h3 title={mod.file}>{mod.file.replace(/\.disabled$/, '')}</h3>
           <small>{(mod.bytes / 1048576).toFixed(2)} МБ · {mod.enabled ? 'Включён' : 'Выключен'}</small></div>
           <input className="switch" type="checkbox" disabled={locked} checked={mod.enabled} onChange={async () => {
-            try { setFiles(await desktop().mod_toggle(pid, mod.file)) } catch (e) { notify(errorText(e)) }
+            try { setLocal({ pid, files: await desktop().mod_toggle(pid, mod.file) }) } catch (e) { notify(errorText(e)) }
           }} />
         </label>))}
-    {catalog && (loading ? <Empty icon={LoaderCircle}>Загрузка…</Empty> :
-      error || !list.length ? <Empty icon={Search}>{error || 'Нет подходящих модов'}</Empty> :
-        list.map(hit => {
-          const present = files.some(m => m.id === hit.id)
-          return <div className="list-item" key={hit.id}>
-            {hit.icon?.startsWith('https://cdn.modrinth.com/') ? <img src={hit.icon} alt="" /> : <Puzzle />}
-            <div><h3>{hit.name} <small> · {hit.author}</small></h3><p title={hit.description}>{hit.description}</p></div>
-            <button className="secondary" disabled={locked || present} onClick={() => install(hit)}>
-              {present ? <><Check size={16} />Установлен</> : installing === hit.id ? 'Установка…' :
-                <><Download size={16} />Установить</>}
+    {catalog && <>
+      {!supported && <div className="mod-preview row">
+        <p>Показаны моды для Fabric {current.version}. Для установки выберите сборку Fabric или Quilt.</p>
+        <button className="secondary" disabled={locked} onClick={add}>Создать сборку</button>
+      </div>}
+      <div className="mod-filters row">
+        <small>{supported ? loaderName(current) : 'Fabric'} · {current.version}</small>
+        <div className="inline">
+          <ModFilter label="Категория" options={categories} value={category} change={setCategory} />
+          <ModFilter label="Сортировка" options={sorts} value={sort} change={setSort} />
+        </div>
+      </div>
+      <ModCatalog key={JSON.stringify([pid, query.trim(), category, sort])} pid={pid} query={query.trim()}
+        category={category} sort={sort} notify={notify} files={files} locked={locked} supported={supported}
+        installing={installing} install={install} clear={() => { setQuery(''); setCategory('') }} />
+    </>}
+  </>
+}
+
+function ModCatalog({ pid, query, category, sort, notify, files, locked, supported, installing, install, clear }: {
+  pid: string; query: string; category: string; sort: string; notify: Panel['notify']
+  files: Mod[]; locked: boolean; supported: boolean; installing: string; install: (hit: Hit) => void; clear: () => void
+}) {
+  const [results, setResults] = useState<ModPage>()
+  const [offset, setOffset] = useState(0)
+  const [retry, setRetry] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    const timer = window.setTimeout(async () => {
+      try {
+        const page = await desktop().mod_search(pid, query, category, sort, offset)
+        if (active) setResults(old => {
+          if (!offset || !old) return page
+          const seen = new Set(old.hits.map(hit => hit.id))
+          return { ...page, hits: [...old.hits, ...page.hits.filter(hit => !seen.has(hit.id))] }
+        })
+      } catch (e) {
+        if (active) setError(errorText(e))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }, !offset && query ? 320 : 0)
+    return () => { active = false; clearTimeout(timer) }
+  }, [pid, query, category, sort, offset, retry])
+  async function visit(hit: Hit) {
+    try { await desktop().mod_page(hit.id) } catch (e) { notify(errorText(e)) }
+  }
+  const list = results?.hits ?? []
+  const next = results?.next
+  return <>
+      {list.map(hit => {
+        const present = files.find(m => m.id === hit.id)
+        return <div className="list-item mod-result" key={hit.id}>
+          <ModIcon hit={hit} />
+          <div>
+            <button className="mod-title" title={`Открыть ${hit.name} на Modrinth`} onClick={() => visit(hit)}>
+              <strong>{hit.name}</strong><ArrowUpRight size={15} />
             </button>
+            <small>{hit.author} · <Download size={12} /> {downloads.format(hit.downloads)}</small>
+            <p title={hit.description}>{hit.description}</p>
           </div>
-        }))}
+          {supported ? <button className="secondary" disabled={locked || !!present} onClick={() => install(hit)}>
+            {present ? <><Check size={16} />{present.enabled ? 'Установлен' : 'Отключён'}</> :
+              installing === hit.id ? <><LoaderCircle className="spinner" size={16} />Установка…</> :
+                <><Download size={16} />Установить</>}
+          </button> : <button className="secondary" onClick={() => visit(hit)}>Подробнее <ArrowUpRight size={15} /></button>}
+        </div>
+      })}
+      {error ? <div className="mod-more"><p>{error}</p>
+        <button className="secondary" onClick={() => setRetry(retry + 1)}><RefreshCw size={16} />Повторить</button></div> :
+        loading ? <div className="mod-more" role="status"><LoaderCircle className="spinner" size={19} />Загрузка модов…</div> :
+        !list.length ? <Empty icon={Search}><h2>Нет подходящих модов</h2>
+          <p>Попробуйте другой запрос, категорию или версию игры.</p>
+          {(query || category) && <button className="secondary" onClick={clear}>Сбросить фильтры</button>}
+        </Empty> :
+        next != null && <div className="mod-more">
+          <small>{list.length} из {results?.total.toLocaleString('ru-RU')}</small>
+          <button className="secondary" onClick={() => setOffset(next)}>Показать ещё <ChevronDown size={16} /></button>
+        </div>}
   </>
 }
 

@@ -1,6 +1,7 @@
 """Sayori: profiles, game process lifecycle and the desktop WebView2 bridge."""
 import base64
 from concurrent.futures import CancelledError
+from contextlib import suppress
 import ctypes
 import io
 import json
@@ -134,12 +135,16 @@ class Launcher:
         finally:
             with self._lock:
                 self._login_cancel = None
+            if self._window and not cancel.is_set():
+                # The window may have been closed while the browser was active.
+                with suppress(Exception):
+                    self._window.show()
 
     def login_microsoft(self, client):
         return self._sign_in(lambda cancel: accounts.microsoft_login(client, cancel))
 
-    def login_ely(self, login, password, code):
-        return self._sign_in(lambda _: accounts.ely_login(login, password, code))
+    def login_ely(self, client):
+        return self._sign_in(lambda cancel: accounts.ely_login(client, cancel))
 
     def cancel_login(self):
         with self._lock:
@@ -164,7 +169,7 @@ class Launcher:
         links = {
             'register': 'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
             'review': 'https://aka.ms/mce-reviewappid',
-            'ely': 'https://account.ely.by/register',
+            'ely': 'https://account.ely.by/dev/applications/new',
         }
         os.startfile(links[page])
 
@@ -267,14 +272,16 @@ class Launcher:
             mods.toggle(self._folder(pid), filename)
             return self.mod_list(pid)
 
-    def mod_search(self, pid, query):
+    def mod_search(self, pid, query, category='', sort='relevance', offset=0):
         profile = self._profile(pid)
-        if profile['loader'] not in game.META:
-            raise ValueError('Для модов нужна сборка Fabric или Quilt.')
+        loader = profile['loader'] if profile['loader'] in game.META else 'fabric'
         try:
-            return mods.search(profile['version'], query, profile['loader'])
+            return mods.search(profile['version'], query, loader, category, sort, offset)
         except requests.RequestException as error:
             raise ValueError('Modrinth недоступен. Проверьте подключение.') from error
+
+    def mod_page(self, project):
+        os.startfile('https://modrinth.com/mod/' + mods.mod_id(project))
 
     def mod_install(self, pid, project):
         with self._lock:
