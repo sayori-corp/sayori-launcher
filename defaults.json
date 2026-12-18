@@ -1,5 +1,5 @@
 {
-  "selected": "sakura",
+  "selected": "",
   "settings": {
     "nick": "Player",
     "minimize": false,
@@ -17,9 +17,5 @@
     "defaultVersion": "1.21.4",
     "defaultLoader": "vanilla"
   },
-  "profiles": [
-    { "id": "sakura", "name": "Сакура", "version": "1.21.4", "loader": "vanilla", "ram": 4, "theme": "sakura" },
-    { "id": "taiga", "name": "Тайга", "version": "1.21.1", "loader": "fabric", "ram": 4, "theme": "taiga" },
-    { "id": "dusk", "name": "Сумерки", "version": "1.20.1", "loader": "vanilla", "ram": 4, "theme": "dusk" }
-  ]
+  "profiles": []
 }

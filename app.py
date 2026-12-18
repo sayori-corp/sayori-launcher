@@ -89,7 +89,8 @@ class Launcher:
                 profile['ram'] = max(1, min(MAX_RAM, profile['ram']))
                 if not re.fullmatch('[a-z0-9]{1,32}', profile['id']):
                     raise ValueError('Недопустимый идентификатор сборки.')
-            self._profile()
+            if self._state['profiles'] or self._state['selected']:
+                self._profile()
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise RuntimeError(f'Не удалось прочитать {self._path}: {error}') from error
 
@@ -259,7 +260,7 @@ class Launcher:
             return self._save(profiles=remaining, selected=remaining[0]['id'] if pid == selected else selected)
 
     def open_folder(self, kind, pid):
-        folder = self._folder(pid)
+        folder = self._root if kind == 'root' else self._folder(pid)
         path = {'root': self._root, 'profile': folder, 'mods': folder / 'mods',
                 'screenshots': folder / 'screenshots', 'logs': folder / 'logs',
                 'shaderpacks': folder / 'shaderpacks'}[kind]

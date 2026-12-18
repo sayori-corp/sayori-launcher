@@ -14,6 +14,10 @@ class ModrinthTests(unittest.TestCase):
         data = tempfile.TemporaryDirectory()
         self.addCleanup(data.cleanup)
         self.api = app.Launcher(Path(data.name))
+        self.api._state['profiles'] = [
+            dict(id='taiga', loader='fabric', version='1.21.1'),
+            dict(id='sakura', loader='vanilla', version='1.21.4'),
+        ]
 
     @patch.object(mods, 'get_json')
     def test_filtered_page(self, fetch):

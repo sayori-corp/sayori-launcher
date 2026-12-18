@@ -36,16 +36,16 @@ function App() {
   const checkingNow = useRef(false)
   const announced = useRef('')
   const timer = useRef<number | undefined>(undefined)
-  const current = state.profiles.find(p => p.id === state.selected)!
+  const current = state.profiles.find(p => p.id === state.selected)
   const account = state.accounts.find(a => a.id === state.activeAccount)
   const active = status.phase === 'running' || status.phase === 'preparing'
   const locked = active || installing || waiting || !ready
   const home = page === 'Главная'
-  const shelf = buildsShelf(state.profiles, current.name, false, 3)
+  const shelf = buildsShelf(state.profiles, current?.name ?? '', false, 3)
   const shown = home ? shelf.shown.slice(0, 3) : state.profiles
-  if (home && !shown.includes(current)) shown[shown.length - 1] = current
+  if (home && current && !shown.includes(current)) shown[shown.length - 1] = current
   const play = playButtonState({
-    modeKind: 'build', selected: current.id, running: status.phase === 'running' ? [current.id] : [],
+    modeKind: 'build', selected: state.selected, running: status.phase === 'running' ? [state.selected] : [],
     prelaunch: { open: status.phase === 'preparing', stage: 0, mode: 'launch',
       pct: status.pct ?? 0, label: status.label, msg: status.msg },
   })
@@ -146,7 +146,7 @@ function App() {
       } finally { setWaiting(false) }
     })
   }
-  const folder = (kind: Parameters<Api['open_folder']>[0]) => () => action(() => desktop().open_folder(kind, current.id))
+  const folder = (kind: Parameters<Api['open_folder']>[0]) => () => action(() => desktop().open_folder(kind, state.selected))
   const control = (kind: Parameters<Api['window_action']>[0]) => () => action(() => desktop().window_action(kind))
   const newBuild = () => setPopup('new')
   function playClick() {
@@ -196,7 +196,18 @@ function App() {
           <ChevronDown size={17} />
         </button>
       </header>
-      <div className={`view ${home ? 'home' : ''}`} key={page}>
+      <div className={`view ${home || !current ? 'home' : ''}`} key={page}>
+        {!current ? ready && <section className="hero first-build">
+          <Landscape theme={state.settings.defaultTheme} still={state.settings.reduceMotion} />
+          <div className="hero-info">
+            <div className="edition">Minecraft: Java Edition</div>
+            <h2 className="long-name">Сборок пока нет</h2>
+            <p className="metadata">Создайте первую сборку и выберите версию Minecraft.</p>
+            <div className="inline hero-actions">
+              <button className="primary" disabled={locked} onClick={newBuild}><Plus size={20} />Создать сборку</button>
+            </div>
+          </div>
+        </section> : <>
         {home && <>
           <section className="hero">
             <Landscape key={current.theme} theme={current.theme} still={state.settings.reduceMotion || active} />
@@ -251,11 +262,12 @@ function App() {
           notify={notify} locked={locked} setInstalling={setInstalling} />}
         {page === 'Журнал' && <Log key={current.id} current={current} open={folder('logs')} notify={notify} running={active} />}
         {page === 'Галерея' && <Gallery current={current} open={folder('screenshots')} notify={notify} />}
+        </>}
       </div>
     </main>
     {(popup === 'new' || typeof popup === 'object') &&
       <BuildEditor state={state} profile={popup === 'new' ? undefined : popup}
-        forMods={page === 'Моды' ? current.version : undefined} close={close} saved={next => {
+        forMods={page === 'Моды' ? current?.version ?? state.settings.defaultVersion : undefined} close={close} saved={next => {
         apply(next)
         if (popup === 'new' && page !== 'Моды') setPage('Главная')
       }} />}

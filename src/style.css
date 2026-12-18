@@ -169,6 +169,7 @@ header { padding: 8px var(--gutter) 26px; flex-shrink: 0 }
   overflow-wrap: anywhere;
 }
 .hero h2.long-name { font-size: clamp(23px, 3.2vw, 47px) }
+.first-build .metadata { max-width: 34ch; line-height: 1.6 }
 .metadata { gap: 9px; color: #f0e9f4; font-weight: 650; font-size: 15px }
 .metadata i { width: 3px; height: 3px; border-radius: 50%; background: #e6dcea }
 .metadata span { height: 15px; width: 1px; background: #ffffff48; margin: 0 5px }

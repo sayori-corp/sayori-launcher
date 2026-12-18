@@ -50,6 +50,7 @@ class AccountTests(unittest.TestCase):
     def test_ely_refresh_and_log_privacy(self, _):
         self.request.side_effect = self.ely_responses(expires=1) + self.ely_responses(renewal=True)
         self.launcher.login_ely('test-app')
+        self.launcher.save_profile(dict(name='Test', version='1.21.4', loader='vanilla', ram=1, theme='sakura'))
         restored = app.Launcher(self.root)
 
         def fake_game(root, folder, profile, settings, cancel, progress, session):
