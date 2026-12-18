@@ -24,6 +24,7 @@ import accounts
 import game
 import mods
 import optifine
+import presence
 import skins
 import updates
 
@@ -73,6 +74,7 @@ class Launcher:
         self._login_cancel = None
         self._accounts = accounts.Accounts(data / 'accounts.json')
         self._status = {'phase': 'idle'}
+        self._opened = int(time.time())
         self._process = None
         self._installing = False
         self._update_setup = None
@@ -194,6 +196,7 @@ class Launcher:
         clean = video_settings(settings) | {
             'nick': nick, 'minimize': bool(settings['minimize']), 'openLog': bool(settings['openLog']),
             'reduceMotion': bool(settings['reduceMotion']), 'startPage': settings['startPage'],
+            'discordPresence': bool(settings['discordPresence']),
             'downloads': int(settings['downloads']), 'defaultRam': int(settings['defaultRam']),
             'defaultTheme': settings['defaultTheme'], 'defaultVersion': settings['defaultVersion'],
             'defaultLoader': settings['defaultLoader'],
@@ -334,6 +337,14 @@ class Launcher:
             f.seek(max(0, path.stat().st_size - 100_000))
             return f.read().decode('utf-8', errors='replace')
 
+    def _activity(self):
+        with self._lock:
+            if not self._state['settings']['discordPresence']:
+                return None
+            phase = self._status['phase']
+            version = self._profile()['version'] if phase == 'running' else ''
+            return presence.activity(phase, version, self._status.get('started', self._opened))
+
     def status(self):
         return self._status
 
@@ -371,7 +382,7 @@ class Launcher:
                 self._process = subprocess.Popen(cmd, cwd=folder, stdin=subprocess.DEVNULL,
                                                  stdout=subprocess.PIPE if session else out, stderr=subprocess.STDOUT,
                                                  creationflags=subprocess.CREATE_NO_WINDOW)
-                self._status = {'phase': 'running'}
+                self._status = {'phase': 'running', 'started': int(time.time())}
             if settings['minimize'] and self._window:
                 self._window.minimize()
                 minimized = True
@@ -460,7 +471,12 @@ def main():
                                    frameless=True, easy_drag=False, background_color='#14131C')
     api._window = window
     window.events.closing += api.cancel_login
-    webview.start(gui='edgechromium', icon=str(RESOURCES / 'assets' / 'sayori.ico'))
+    discord = presence.Presence(api._activity)
+    discord.thread.start()
+    try:
+        webview.start(gui='edgechromium', icon=str(RESOURCES / 'assets' / 'sayori.ico'))
+    finally:
+        discord.close()
     kernel.CloseHandle(ctypes.c_void_p(mutex))
     if api._update_setup:
         # Release the launcher mutex before Inno checks for running instances.

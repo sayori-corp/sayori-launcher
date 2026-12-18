@@ -5,6 +5,7 @@
     "minimize": false,
     "openLog": false,
     "reduceMotion": false,
+    "discordPresence": true,
     "startPage": "Главная",
     "downloads": 10,
     "mode": "auto",

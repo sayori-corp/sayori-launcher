@@ -128,6 +128,7 @@ export function Preferences({ state, close, saved, updates }: EditorProps & { up
               <Toggle label="Свернуть Sayori при запуске игры" value={draft.minimize} change={minimize => setDraft({ ...draft, minimize })} />
               <Toggle label="Открывать журнал при запуске игры" value={draft.openLog} change={openLog => setDraft({ ...draft, openLog })} />
               <Toggle label="Отключить анимации интерфейса" value={draft.reduceMotion} change={reduceMotion => setDraft({ ...draft, reduceMotion })} />
+              <Toggle label="Показывать активность Sayori в Discord" value={draft.discordPresence} change={discordPresence => setDraft({ ...draft, discordPresence })} />
             </div>
             <div><h3>Папка игры</h3><button type="button" className="path" onClick={async () => {
               try { await desktop().open_folder('root', state.selected) } catch (e) { setError(errorText(e)) }
